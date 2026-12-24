@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uptime Monitor Architecture</title>
+<style>
+  :root {
+    --bg: #fafaf9; --fg: #1c1917; --muted: #57534e; --border: #e7e5e4;
+    --card: #ffffff; --code-bg: #f5f5f4; --accent: #0f766e; --err: #b91c1c; --ok: #15803d; --warn: #b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --border: #44403c;
+      --card: #292524; --code-bg: #0c0a09; --accent: #2dd4bf; --err: #f87171; --ok: #4ade80; --warn: #fbbf24;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", sans-serif;
+  }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 48px 0 8px; padding-top: 16px; border-top: 1px solid var(--border); scroll-margin-top: 16px; }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+  p { margin: 8px 0; }
+  a { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  code { font: 0.88em ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .table-wrap { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  td.nw { white-space: nowrap; }
+  ul, ol { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .m { display: inline-block; min-width: 4.2em; font: 600 0.78rem ui-monospace, Consolas, monospace; }
+  .m-get { color: var(--ok); } .m-post { color: var(--accent); } .m-put { color: var(--warn); } .m-delete { color: var(--err); }
+  .lock { color: var(--muted); font-size: 0.85rem; }
+  html { scroll-behavior: smooth; }
+  h2 .top { float: right; font-size: 0.8rem; font-weight: 400; text-decoration: none; }
+  .toc { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; margin: 16px 0; }
+  .toc strong { font-size: 0.85rem; color: var(--muted); }
+  .toc ol { margin: 4px 0 0; }
+  .toc a { text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .toc .desc { color: var(--muted); font-size: 0.9rem; }
+  .note { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .note.warn { border-left-color: var(--warn); }
+  /* draw.io SVGs are exported in the light theme, so they always sit on a white card */
+  figure.diagram { margin: 16px 0; background: #ffffff; border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+  figure.diagram a { display: block; padding: 12px; }
+  figure.diagram img { display: block; width: 100%; min-width: 640px; height: auto; }
+  figure.diagram figcaption { padding: 8px 12px; font-size: 0.85rem; color: #57534e; border-top: 1px solid #e7e5e4; background: #fafaf9; }
+  .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 12px 0; }
+  .levels div { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .levels b { display: block; color: var(--accent); }
+  .levels span { color: var(--muted); font-size: 0.9rem; }
+  .cards { display: grid; gap: 12px; margin: 12px 0; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
+  .card h3 { margin: 0 0 6px; }
+  .card dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .card dt { color: var(--muted); font-size: 0.85rem; padding-top: 2px; }
+  .card dd { margin: 0; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .ok-list li::marker { content: "✓  "; color: var(--ok); }
+  .todo-list li::marker { content: "!  "; color: var(--warn); font-weight: 700; }
+  @media (max-width: 520px) { .card dl { grid-template-columns: 1fr; } .card dt { padding-top: 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Uptime Monitor: Architecture</h1>
+  <p class="sub">Architecture Overview · updated 2026-12-24 · <a href="index.html">ภาษาไทย</a></p>
+  <p>Uptime Monitor checks websites and APIs on a schedule, keeps the results and alerts on Discord when one goes down. It is three Go programs, an <b>API</b>, a <b>Scheduler</b> and a <b>Worker</b>, with <b>PostgreSQL 17</b> for the data and <b>Redis 8</b> as the job queue.</p>
+
+  <div class="note warn">
+    <strong>Status: skeleton</strong>
+    <p>All three programs start and connect to Postgres and Redis, but nothing is checked yet. This page covers what exists and the v1 plan; planned parts are marked <b>planned</b>.</p>
+  </div>
+
+  <nav class="toc" id="top">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#containers">Containers</a> <span class="desc">the programs and how they talk</span></li>
+      <li><a href="#redis">What Redis does here</a> <span class="desc">stream, consumer group, ack</span></li>
+      <li><a href="#check-flow">One round of checking</a> <span class="desc">from due to alert</span></li>
+      <li><a href="#data-model">Data model</a> <span class="desc">tables, indexes, constraints</span></li>
+      <li><a href="#api">API</a> <span class="desc">the endpoints so far</span></li>
+      <li><a href="#run">Running and config</a> <span class="desc">Docker Compose, ports, env, CI</span></li>
+      <li><a href="#security">Security</a> <span class="desc">what is done, what is missing</span></li>
+      <li><a href="#decisions">Decisions</a> <span class="desc">why it is built this way</span></li>
+      <li><a href="#next">Next steps</a> <span class="desc">v1, v2, v3</span></li>
+    </ol>
+  </nav>
+
+  <h2 id="containers">Containers <a class="top" href="#top">↑ Contents</a></h2>
+  <p>Solid lines work today; dashed lines are planned for v1. "Container" here is the C4 model's word for a separately running program, not a Docker container.</p>
+  <figure class="diagram">
+    <a href="diagrams/c4-container.svg"><img src="diagrams/c4-container.svg" alt="Container diagram: the web app calls the API, which uses PostgreSQL; the scheduler puts jobs on Redis; workers take them, check the sites, save results and alert Discord"></a>
+    <figcaption>diagrams/c4-container.drawio · click the picture for full size</figcaption>
+  </figure>
+  <div class="table-wrap"><table>
+    <tr><th>Program</th><th>Job</th><th>What it does today</th></tr>
+    <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>Serves the web app: login, managing monitors, reading results</td><td>Only <code>/healthz</code> and <code>/readyz</code></td></tr>
+    <tr><td class="nw"><b>Scheduler</b><br><code>cmd/scheduler</code></td><td>Every second, finds the monitors that are due and queues a job for each. It never probes a site itself</td><td>Connects to the DB and Redis, creates the stream, waits</td></tr>
+    <tr><td class="nw"><b>Worker</b><br><code>cmd/worker</code></td><td>Takes jobs, probes the site, saves the result and alerts. Run as many as needed</td><td>Connects to the DB and Redis, creates the consumer group, waits</td></tr>
+    <tr><td class="nw"><b>Web app</b></td><td>Dashboard: status, uptime %, latency graph</td><td>Planned</td></tr>
+  </table></div>
+  <p>The three programs share one Go module and one Docker image; only the command differs. Shared code is in <code>backend/internal/</code>: <code>store</code> (Postgres and Redis connections), <code>queue</code> (stream and group names, <a href="../backend/queue/queue.en.html">docs</a>) and <code>router</code> (the API's routes).</p>
+
+  <h2 id="redis">What Redis does here <a class="top" href="#top">↑ Contents</a></h2>
+  <p>Redis is a very fast in-memory data store. This project uses it as a <b>job queue</b>, through Redis Streams; permanent data stays in Postgres. Think of a restaurant kitchen: the scheduler pins up order tickets, each worker takes a different one, and a ticket is crossed off only when it is done.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Term</th><th>What it is</th></tr>
+    <tr><td class="nw"><b>Stream</b> <code>checks</code></td><td>The list of jobs in arrival order. The scheduler adds with <code>XADD</code></td></tr>
+    <tr><td class="nw"><b>Consumer group</b> <code>workers</code></td><td>All workers read as one group with <code>XREADGROUP</code>, so Redis hands each job to one of them</td></tr>
+    <tr><td class="nw"><b>Ack</b></td><td><code>XACK</code> tells Redis a job is done. Until then the job is pending</td></tr>
+    <tr><td class="nw"><b>Claim</b></td><td>If a worker dies midway, another takes over its pending jobs with <code>XAUTOCLAIM</code></td></tr>
+  </table></div>
+  <div class="note">So far only the stream and group are created (<code>EnsureGroup</code>). <code>XADD</code>, <code>XREADGROUP</code>, <code>XACK</code> and <code>XAUTOCLAIM</code> are planned.</div>
+  <p>Official docs: <a href="https://redis.io/docs/latest/get-started/">Get started</a> · <a href="https://redis.io/docs/latest/develop/data-types/streams/">Streams</a> · <a href="https://redis.io/docs/latest/develop/clients/go/">go-redis</a>. No need to install Redis; it runs in Docker.</p>
+
+  <h2 id="check-flow">One round of checking <a class="top" href="#top">↑ Contents</a></h2>
+  <p><b>Planned, not written yet.</b> The numbers show the order.</p>
+  <figure class="diagram">
+    <a href="diagrams/check-flow.svg"><img src="diagrams/check-flow.svg" alt="Sequence diagram of one round: the scheduler claims due monitors and queues jobs on Redis; a worker takes a job, probes the site, saves the result and incident in one transaction, alerts Discord and acks"></a>
+    <figcaption>diagrams/check-flow.drawio · click the picture for full size</figcaption>
+  </figure>
+  <h3>When something dies midway</h3>
+  <div class="table-wrap"><table>
+    <tr><th>What happens</th><th>Result</th></tr>
+    <tr><td>Scheduler dies after queueing, before commit</td><td><code>next_check_at</code> is unchanged, so the job is queued again with the same <code>scheduled_at</code>, and the unique constraint stops it counting twice</td></tr>
+    <tr><td>Worker dies before saving</td><td>The job is still pending in Redis; another worker does it</td></tr>
+    <tr><td>Worker dies after saving, before the ack</td><td>The job runs again, but its <code>INSERT</code> hits the unique constraint, so no extra failure is counted</td></tr>
+    <tr><td>Worker dies after sending to Discord, before recording it</td><td>The alert may arrive twice. That is better than not at all</td></tr>
+    <tr><td>Two schedulers run at once</td><td><code>FOR UPDATE SKIP LOCKED</code> gives each one different rows</td></tr>
+  </table></div>
+
+  <h2 id="data-model">Data model <a class="top" href="#top">↑ Contents</a></h2>
+  <p>Three tables from <code>backend/migrations/000001_init.up.sql</code>. A monitor has many checks and many incidents.</p>
+  <figure class="diagram">
+    <a href="diagrams/er-diagram.svg"><img src="diagrams/er-diagram.svg" alt="ER diagram: one monitors row has many checks and many incidents"></a>
+    <figcaption>docs/er-diagram.drawio · click the picture for full size</figcaption>
+  </figure>
+  <h3>Columns worth knowing</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Column</th><th>Meaning</th></tr>
+    <tr><td><code>monitors.next_check_at</code></td><td>When the next check is due; the scheduler searches by it</td></tr>
+    <tr><td><code>monitors.consecutive_failures</code></td><td>Failures in a row; the third opens an incident</td></tr>
+    <tr><td><code>checks.scheduled_at</code></td><td>The round the job belongs to. <code>checked_at</code> is when the worker really ran it</td></tr>
+    <tr><td><code>checks.status_code</code></td><td><code>NULL</code> = no HTTP answer at all, such as a timeout or a DNS failure</td></tr>
+    <tr><td><code>incidents.resolved_at</code></td><td><code>NULL</code> = still down</td></tr>
+  </table></div>
+  <h3>Indexes and constraints</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>What it is for</th></tr>
+    <tr><td><code>monitors_due_idx</code></td><td>Finding due monitors, skipping deleted and paused ones</td></tr>
+    <tr><td><code>checks_monitor_round_key</code></td><td>Unique <code>(monitor_id, scheduled_at)</code>: one result per round</td></tr>
+    <tr><td><code>checks_scheduled_at_idx</code></td><td>Deleting results older than 30 days (planned)</td></tr>
+    <tr><td><code>incidents_one_open_idx</code></td><td>Unique among unresolved rows: at most one open incident per monitor</td></tr>
+    <tr><td><code>incidents_monitor_started_idx</code></td><td>A monitor's incident history, newest first</td></tr>
+  </table></div>
+
+  <h2 id="api">API <a class="top" href="#top">↑ Contents</a></h2>
+  <div class="table-wrap"><table>
+    <tr><th>Endpoint</th><th>What it does</th><th>Answers</th></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/healthz</code></td><td>Is the process answering? Does not touch the DB</td><td><code>200 ok</code></td></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/readyz</code></td><td>Do Postgres and Redis answer? Waits 2 seconds at most</td><td><code>200 ready</code> or <code>503 not ready</code></td></tr>
+  </table></div>
+  <p>They are separate for Kubernetes in v3: a failing healthz restarts the pod, a failing readyz only stops traffic to it for a while. The login and monitor endpoints are planned.</p>
+
+  <h2 id="run">Running and config <a class="top" href="#top">↑ Contents</a></h2>
+  <div class="table-wrap"><table>
+    <tr><th>Command</th><th>What you get</th></tr>
+    <tr><td><code>docker compose up -d</code></td><td>Postgres and Redis only, for running the Go programs natively</td></tr>
+    <tr><td><code>docker compose --profile app up -d --build</code></td><td>The whole system, migrations included</td></tr>
+    <tr><td><code>docker compose --profile app up -d --scale worker=3</code></td><td>Three workers</td></tr>
+  </table></div>
+  <div class="table-wrap"><table>
+    <tr><th>Env</th><th>Default</th><th>Used for</th></tr>
+    <tr><td><code>DATABASE_URL</code></td><td><code>…@localhost:5433/uptime</code></td><td>Postgres</td></tr>
+    <tr><td><code>REDIS_URL</code></td><td><code>redis://localhost:6380/0</code></td><td>Redis</td></tr>
+    <tr><td><code>PORT</code></td><td><code>1324</code></td><td>The API's port</td></tr>
+  </table></div>
+  <p>The ports differ from WheresMyMoney's, so both can run at once.</p>
+  <h3>CI (GitHub Actions)</h3>
+  <p>Runs on every pull request and every change to <code>main</code>, in two jobs: <b>Backend</b> (format, vet, tests with the race detector) and <b>Stack</b> (starts the whole system, checks <code>/readyz</code>, then undoes and reapplies the migrations).</p>
+
+  <h2 id="security">Security <a class="top" href="#top">↑ Contents</a></h2>
+  <div class="two">
+    <div class="card">
+      <h3>Done</h3>
+      <ul class="ok-list">
+        <li><b>Ports open on <code>127.0.0.1</code> only</b>: other machines on the network can't reach the DB, Redis or the API</li>
+        <li><b>Containers run as nonroot</b> on distroless, which has no shell</li>
+        <li><b>The API has timeouts</b>, so a slow client can't hold a connection open</li>
+        <li><b>No secrets in git</b>: <code>.env</code> and Terraform state are in <code>.gitignore</code></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Missing</h3>
+      <ul class="todo-list">
+        <li><b>SSRF protection</b>: users choose the URLs, so the worker must refuse private IPs when it connects, also after a redirect. It has to ship with the worker</li>
+        <li><b>Login</b>: needed before any monitor endpoint</li>
+        <li><b>Postgres uses a dev password</b> and Redis has none. Change both before running anywhere but your own machine</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="decisions">Decisions (why it is built this way) <a class="top" href="#top">↑ Contents</a></h2>
+  <div class="cards">
+    <div class="card"><h3>Scheduler and worker are separate</h3><dl>
+      <dt>Why</dt><dd>A slow site doesn't delay the others, and workers can be added without touching the scheduler</dd>
+      <dt>Cost</dt><dd>More programs to run, and repeated jobs to handle</dd></dl></div>
+    <div class="card"><h3>Redis Streams, not Postgres, as the queue</h3><dl>
+      <dt>Why</dt><dd>Consumer groups and acks are built in, and learning them is a goal of this project</dd>
+      <dt>Cost</dt><dd>One more thing to run. At this size Postgres alone would do</dd></dl></div>
+    <div class="card"><h3>Jobs may repeat; the database absorbs it</h3><dl>
+      <dt>Why</dt><dd>A queue can't promise exactly one delivery, so a unique constraint drops the repeats</dd>
+      <dt>Cost</dt><dd>Every worker write must be safe to run twice</dd></dl></div>
+    <div class="card"><h3>Three failures in a row open an incident</h3><dl>
+      <dt>Why</dt><dd>One network blip shouldn't wake anyone</dd>
+      <dt>Cost</dt><dd>With a check every minute, you hear about it 2 to 3 minutes late</dd></dl></div>
+    <div class="card"><h3>UUID v7 made in Go</h3><dl>
+      <dt>Why</dt><dd>Sorts by time, hard to guess, same as WheresMyMoney</dd>
+      <dt>Cost</dt><dd>Bigger than an int (16 bytes)</dd></dl></div>
+    <div class="card"><h3>Runs on your own machine first</h3><dl>
+      <dt>Why</dt><dd>No cloud cost</dd>
+      <dt>Cost</dt><dd>Nothing is watched while the machine is off, so it can't replace the AWS alarms yet</dd></dl></div>
+  </div>
+
+  <h2 id="next">Next steps <a class="top" href="#top">↑ Contents</a></h2>
+  <ol>
+    <li><b>v1</b>: single-user login, managing monitors, scheduler, worker, Discord alerts, dashboard, deleting results older than 30 days</li>
+    <li><b>v2</b>: real-time status (SSE), public status page, Prometheus + Grafana</li>
+    <li><b>v3</b>: Kubernetes on your machine (kind) with several replicas</li>
+  </ol>
+  <h3>Editing the diagrams</h3>
+  <p>Edit <code>docs/architecture/diagrams/*.drawio</code> or <code>docs/er-diagram.drawio</code> in draw.io, run <code>bash docs/architecture/export-diagrams.sh</code>, then commit both the <code>.drawio</code> and the <code>.svg</code>.</p>
+</main>
+</body>
+</html>

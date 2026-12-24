@@ -1,0 +1,67 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="c4-container" name="C4 Container">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="user" parent="1" vertex="1" value="&lt;b&gt;User&lt;/b&gt;&lt;br&gt;[Person]&lt;br&gt;&lt;br&gt;Owns the monitors" style="shape=mxgraph.c4.person2;whiteSpace=wrap;html=1;align=center;fillColor=#083F75;fontColor=#ffffff;strokeColor=#06315C;fontSize=12;">
+          <mxGeometry x="15" y="0" width="200" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="web" parent="1" vertex="1" value="&lt;b&gt;Web app&lt;/b&gt;&lt;br&gt;[Container: React + TypeScript]&lt;br&gt;&lt;br&gt;Monitors, status, uptime %, latency&lt;br&gt;&lt;br&gt;&lt;i&gt;planned&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;dashed=1;fillColor=#ffffff;strokeColor=#1168BD;fontColor=#1168BD;fontSize=12;spacing=10;">
+          <mxGeometry x="370" y="20" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="api" parent="1" vertex="1" value="&lt;b&gt;API&lt;/b&gt;&lt;br&gt;[Container: Go, Echo v5]&lt;br&gt;&lt;br&gt;backend/cmd/api&lt;br&gt;&lt;br&gt;&lt;i&gt;:1324&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;fontSize=12;spacing=10;">
+          <mxGeometry x="740" y="20" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="sch" parent="1" vertex="1" value="&lt;b&gt;Scheduler&lt;/b&gt;&lt;br&gt;[Container: Go]&lt;br&gt;&lt;br&gt;Finds the monitors that are due&lt;br&gt;backend/cmd/scheduler" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;fontSize=12;spacing=10;">
+          <mxGeometry x="370" y="300" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="db" parent="1" vertex="1" value="&lt;b&gt;Database&lt;/b&gt;&lt;br&gt;[Container: PostgreSQL 17]&lt;br&gt;&lt;br&gt;monitors, checks, incidents&lt;br&gt;&lt;br&gt;&lt;i&gt;host port 5433&lt;/i&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;fontSize=12;spacing=8;">
+          <mxGeometry x="740" y="280" width="230" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="wrk" parent="1" vertex="1" value="&lt;b&gt;Worker x N&lt;/b&gt;&lt;br&gt;[Container: Go]&lt;br&gt;&lt;br&gt;Probes the URLs, opens and resolves incidents&lt;br&gt;backend/cmd/worker" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;fontSize=12;spacing=10;">
+          <mxGeometry x="1110" y="300" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="redis" parent="1" vertex="1" value="&lt;b&gt;Queue&lt;/b&gt;&lt;br&gt;[Container: Redis 8 Streams]&lt;br&gt;&lt;br&gt;stream &quot;checks&quot;, group &quot;workers&quot;&lt;br&gt;&lt;br&gt;&lt;i&gt;host port 6380&lt;/i&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;fontSize=12;spacing=8;">
+          <mxGeometry x="740" y="580" width="230" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="site" parent="1" vertex="1" value="&lt;b&gt;Monitored sites&lt;/b&gt;&lt;br&gt;[External]&lt;br&gt;&lt;br&gt;WheresMyMoney web and /healthz first" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#999999;strokeColor=#6B6B6B;fontColor=#ffffff;fontSize=12;spacing=10;">
+          <mxGeometry x="1480" y="300" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="disc" parent="1" vertex="1" value="&lt;b&gt;Discord&lt;/b&gt;&lt;br&gt;[External: webhook]&lt;br&gt;&lt;br&gt;Down and recovered alerts" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#999999;strokeColor=#6B6B6B;fontColor=#ffffff;fontSize=12;spacing=10;">
+          <mxGeometry x="1480" y="585" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" parent="1" edge="1" source="user" target="web" value="Uses&lt;br&gt;[HTTPS]" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" parent="1" edge="1" source="web" target="api" value="Calls&lt;br&gt;[JSON / HTTPS]" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" parent="1" edge="1" source="api" target="db" value="Reads and writes&lt;br&gt;[pgx]" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" parent="1" edge="1" source="sch" target="db" value="Claims due&lt;br&gt;monitors" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" parent="1" edge="1" source="wrk" target="db" value="Saves results,&lt;br&gt;incidents" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" parent="1" edge="1" source="sch" target="redis" value="Adds jobs&lt;br&gt;[XADD]" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" parent="1" edge="1" source="redis" target="wrk" value="Hands out jobs&lt;br&gt;[XREADGROUP]" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.35;entryY=1;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" parent="1" edge="1" source="wrk" target="site" value="Checks&lt;br&gt;[HTTP GET]" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" parent="1" edge="1" source="wrk" target="disc" value="Alerts&lt;br&gt;[HTTPS]" style="edgeStyle=orthogonalEdgeStyle;rounded=1;endArrow=block;endFill=1;html=1;fontSize=11;strokeColor=#707070;fontColor=#404040;labelBackgroundColor=#ffffff;dashed=1;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="leg" parent="1" vertex="1" value="&lt;b&gt;Solid&lt;/b&gt;: works today&lt;br&gt;&lt;b&gt;Dashed&lt;/b&gt;: planned for v1, not built yet&lt;br&gt;(scheduler and worker already start and connect)" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=12;fontColor=#404040;">
+          <mxGeometry x="0" y="640" width="330" height="90" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

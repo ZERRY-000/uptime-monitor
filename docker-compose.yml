@@ -1,0 +1,77 @@
+# `docker compose up -d` starts Postgres and Redis (for running the Go binaries natively).
+# `docker compose --profile app up -d --build` runs the whole stack.
+# Host ports differ from WheresMyMoney's (5432, 1323), so both can run at once.
+name: uptime-monitor
+
+x-app: &app
+  profiles: ["app"]
+  build: ./backend
+  image: uptime-monitor-app
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgres://postgres:postgres@db:5432/uptime?sslmode=disable
+    REDIS_URL: redis://redis:6379/0
+    PORT: "1324"
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: uptime
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "uptime"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Applies backend/migrations, then exits
+  migrate:
+    profiles: ["app"]
+    image: migrate/migrate:v4.18.3
+    volumes:
+      - ./backend/migrations:/migrations:ro
+    command: ["-path", "/migrations", "-database", "postgres://postgres:postgres@db:5432/uptime?sslmode=disable", "up"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: ["/app/api"]
+    ports:
+      - "127.0.0.1:1324:1324"
+
+  scheduler:
+    <<: *app
+    command: ["/app/scheduler"]
+
+  # more workers: docker compose --profile app up -d --scale worker=3
+  worker:
+    <<: *app
+    command: ["/app/worker"]
+
+volumes:
+  pgdata:

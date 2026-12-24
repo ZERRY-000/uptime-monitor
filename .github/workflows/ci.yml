@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+
+  stack:
+    name: Stack (migrations + all services)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the stack
+        run: docker compose --profile app up -d --build
+      - name: API reaches Postgres and Redis
+        run: curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:1324/readyz
+      - name: Scheduler and worker are up
+        run: |
+          for s in scheduler worker; do
+            timeout 30 sh -c "until docker compose --profile app logs $s | grep -q '$s ready'; do sleep 1; done"
+          done
+      - name: Migrations undo and reapply
+        run: |
+          db="postgres://postgres:postgres@db:5432/uptime?sslmode=disable"
+          docker compose --profile app run --rm migrate -path /migrations -database "$db" down -all
+          docker compose --profile app run --rm migrate -path /migrations -database "$db" up
+      - name: Logs
+        if: failure()
+        run: docker compose --profile app logs

@@ -1,0 +1,51 @@
+<!--config {"lang": "en", "title": "queue/queue.go", "documented": ["Stream", "Group", "EnsureGroup"], "pkgs": ["context", "strings", "redis", "queue", "slog"]} -->
+  <h1><code>queue/queue.go</code></h1>
+  <p class="sub">File: <code>backend/internal/queue/queue.go</code> · <a href="queue.html">ภาษาไทย</a></p>
+  <p>Names the Redis stream that carries check jobs from the scheduler to the workers, and gets it ready for use. Both <code>cmd/scheduler</code> and <code>cmd/worker</code> call it at startup.
+    · For what Redis does in this system, see <a href="../../architecture/index.en.html#redis">Architecture</a></p>
+
+  <nav class="toc" id="top">
+    <strong>Contents</strong>
+    <ul>
+      <li><a href="#Stream"><code>const Stream, Group</code></a>
+        <span class="desc">the stream and consumer group names</span></li>
+      <li><a href="#EnsureGroup"><code>EnsureGroup(ctx context.Context, rdb *redis.Client) error</code></a>
+        <span class="desc">creates the stream and group if missing</span></li>
+      <li><a href="#examples">Usage examples</a>
+        <span class="desc">in the scheduler and the worker</span></li>
+    </ul>
+  </nav>
+
+  <h2 id="Stream"><a id="Group"></a><code>const Stream, Group</code> <a class="top" href="#top">↑ Contents</a></h2>
+  {{legend}}
+  <p>Declared once, so the scheduler and the workers always use the same names.</p>
+  {{pre:backend/internal/queue/queue.go:11-14}}
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>What it is</th></tr>
+    <tr><td><code>Stream</code></td><td>The list of jobs. One job is one check of one monitor</td></tr>
+    <tr><td><code>Group</code></td><td>The group all workers belong to. Redis hands each job to one member</td></tr>
+  </table></div>
+
+  <h2 id="EnsureGroup"><code>EnsureGroup(ctx context.Context, rdb *redis.Client) error</code> <a class="top" href="#top">↑ Contents</a></h2>
+  <p>Creates the stream and its consumer group. Returns <code>nil</code> if they were created or already exist, otherwise the error from Redis. It can be called any number of times, so it doesn't matter whether the scheduler or a worker starts first.</p>
+  {{code:backend/internal/queue/queue.go:18-25:s1=19-20,s2=21-23,s3=24}}
+  <ol class="steps">
+    <li class="s1"><span class="badge">1</span> Ask Redis to create the group, and the stream too if it is missing</li>
+    <li class="s2"><span class="badge">2</span> <span class="err">BUSYGROUP</span> means the group already exists, which counts as success</li>
+    <li class="s3"><span class="badge">3</span> Return <code>nil</code> if it was created, or any other error, such as Redis being unreachable</li>
+  </ol>
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>What it is</th></tr>
+    <tr><td><code>ctx</code></td><td>The program's context, cancelled by Ctrl+C or <code>docker stop</code></td></tr>
+    <tr><td><code>rdb</code></td><td>The Redis client from <code>store.Open</code></td></tr>
+    <tr><td><code>err</code></td><td>Redis's answer</td></tr>
+  </table></div>
+  <div class="note"><code>"0"</code> makes the group start from the oldest job in the stream. With <code>"$"</code> it would start from new jobs only, and nobody would do the ones that arrived before the group existed.</div>
+
+  <h2 id="examples">Usage examples <a class="top" href="#top">↑ Contents</a></h2>
+  <h3>Scheduler (<code>cmd/scheduler/main.go</code>)</h3>
+  {{pre:backend/cmd/scheduler/main.go:38-41}}
+  <h3>Worker (<code>cmd/worker/main.go</code>)</h3>
+  {{pre:backend/cmd/worker/main.go:38-41}}
+  <h3>Look at the group in Redis</h3>
+  <pre><code>docker compose exec redis redis-cli XINFO GROUPS checks</code></pre>

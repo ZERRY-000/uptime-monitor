@@ -1,0 +1,15 @@
+.env
+*.exe
+node_modules/
+dist/
+.claude/settings.local.json
+
+# terraform: state can hold secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+
+# personal notes, not for the public repo
+_private-docs/

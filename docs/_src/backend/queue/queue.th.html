@@ -1,0 +1,51 @@
+<!--config {"lang": "th", "title": "queue/queue.go", "documented": ["Stream", "Group", "EnsureGroup"], "pkgs": ["context", "strings", "redis", "queue", "slog"]} -->
+  <h1><code>queue/queue.go</code></h1>
+  <p class="sub">ไฟล์: <code>backend/internal/queue/queue.go</code> · <a href="queue.en.html">English</a></p>
+  <p>ชื่อ Redis stream ที่ส่งงานเช็กจาก scheduler ไปให้ worker และฟังก์ชันที่เตรียม stream ให้พร้อมใช้ ทั้ง <code>cmd/scheduler</code> และ <code>cmd/worker</code> เรียกตอนเริ่ม
+    · Redis ทำอะไรในระบบนี้ ดูที่ <a href="../../architecture/index.html#redis">Architecture</a></p>
+
+  <nav class="toc" id="top">
+    <strong>สารบัญ</strong>
+    <ul>
+      <li><a href="#Stream"><code>const Stream, Group</code></a>
+        <span class="desc">ชื่อ stream และ consumer group</span></li>
+      <li><a href="#EnsureGroup"><code>EnsureGroup(ctx context.Context, rdb *redis.Client) error</code></a>
+        <span class="desc">สร้าง stream กับ group ถ้ายังไม่มี</span></li>
+      <li><a href="#examples">ตัวอย่างการใช้งาน</a>
+        <span class="desc">ใน scheduler และ worker</span></li>
+    </ul>
+  </nav>
+
+  <h2 id="Stream"><a id="Group"></a><code>const Stream, Group</code> <a class="top" href="#top">↑ สารบัญ</a></h2>
+  {{legend}}
+  <p>ประกาศไว้ที่เดียว เพื่อให้ scheduler กับ worker ใช้ชื่อเดียวกันเสมอ</p>
+  {{pre:backend/internal/queue/queue.go:11-14}}
+  <div class="table-wrap"><table>
+    <tr><th>ชื่อ</th><th>คืออะไร</th></tr>
+    <tr><td><code>Stream</code></td><td>รายการงาน งานหนึ่งชิ้นคือการเช็ก monitor หนึ่งตัวหนึ่งครั้ง</td></tr>
+    <tr><td><code>Group</code></td><td>กลุ่มของ worker ทุกตัว Redis แจกงานแต่ละชิ้นให้สมาชิกตัวเดียว</td></tr>
+  </table></div>
+
+  <h2 id="EnsureGroup"><code>EnsureGroup(ctx context.Context, rdb *redis.Client) error</code> <a class="top" href="#top">↑ สารบัญ</a></h2>
+  <p>สร้าง stream และ consumer group คืน <code>nil</code> ถ้าสร้างได้หรือมีอยู่แล้ว ไม่งั้นคืน error จาก Redis เรียกซ้ำกี่ครั้งก็ได้ จึงไม่ต้องสนว่า scheduler หรือ worker เริ่มก่อน</p>
+  {{code:backend/internal/queue/queue.go:18-25:s1=19-20,s2=21-23,s3=24}}
+  <ol class="steps">
+    <li class="s1"><span class="badge">1</span> สั่ง Redis สร้าง group ถ้ายังไม่มี stream ก็สร้างให้ด้วย</li>
+    <li class="s2"><span class="badge">2</span> Redis ตอบ <span class="err">BUSYGROUP</span> แปลว่ามี group อยู่แล้ว ถือว่าสำเร็จ</li>
+    <li class="s3"><span class="badge">3</span> คืน <code>nil</code> เมื่อสร้างสำเร็จ หรือ error อื่น เช่นต่อ Redis ไม่ได้</li>
+  </ol>
+  <div class="table-wrap"><table>
+    <tr><th>ชื่อ</th><th>คืออะไร</th></tr>
+    <tr><td><code>ctx</code></td><td>context ของโปรแกรม ถูกยกเลิกเมื่อกด Ctrl+C หรือ <code>docker stop</code></td></tr>
+    <tr><td><code>rdb</code></td><td>Redis client จาก <code>store.Open</code></td></tr>
+    <tr><td><code>err</code></td><td>คำตอบของ Redis</td></tr>
+  </table></div>
+  <div class="note"><code>"0"</code> คือให้ group เริ่มอ่านจากงานแรกสุดใน stream ถ้าใช้ <code>"$"</code> จะเริ่มจากงานใหม่เท่านั้น งานที่เข้ามาก่อนสร้าง group จะไม่มีใครทำ</div>
+
+  <h2 id="examples">ตัวอย่างการใช้งาน <a class="top" href="#top">↑ สารบัญ</a></h2>
+  <h3>Scheduler (<code>cmd/scheduler/main.go</code>)</h3>
+  {{pre:backend/cmd/scheduler/main.go:38-41}}
+  <h3>Worker (<code>cmd/worker/main.go</code>)</h3>
+  {{pre:backend/cmd/worker/main.go:38-41}}
+  <h3>ดู group ใน Redis</h3>
+  <pre><code>docker compose exec redis redis-cli XINFO GROUPS checks</code></pre>
