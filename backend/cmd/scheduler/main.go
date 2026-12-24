@@ -10,6 +10,7 @@ import (
 
 	"uptime-monitor/config"
 	"uptime-monitor/internal/queue"
+	"uptime-monitor/internal/scheduler"
 	"uptime-monitor/internal/store"
 )
 
@@ -40,7 +41,7 @@ func run() error {
 	}
 	slog.Info("scheduler ready", "stream", queue.Stream)
 
-	// TODO: every second, claim the monitors whose next_check_at has passed and XADD them
-	<-ctx.Done()
+	scheduler.New(st.DB, st.Redis).Run(ctx)
+	slog.Info("scheduler stopped")
 	return nil
 }
