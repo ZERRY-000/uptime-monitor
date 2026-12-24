@@ -7,9 +7,11 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"uptime-monitor/config"
+	"uptime-monitor/internal/discord"
 	"uptime-monitor/internal/probe"
 	"uptime-monitor/internal/queue"
 	"uptime-monitor/internal/store"
@@ -49,7 +51,18 @@ func run() error {
 	name := fmt.Sprintf("%s-%d", host, os.Getpid())
 	slog.Info("worker ready", "stream", queue.Stream, "group", queue.Group, "name", name)
 
+	var wg sync.WaitGroup
+	if cfg.DiscordWebhookURL == "" {
+		slog.Info("alerts are off: DISCORD_WEBHOOK_URL is empty")
+	} else {
+		hook, err := discord.New(cfg.DiscordWebhookURL)
+		if err != nil {
+			return err
+		}
+		wg.Go(func() { worker.NewAlerter(st.DB, hook).Run(ctx) })
+	}
 	worker.New(st.DB, queue.NewConsumer(st.Redis, name), probe.New(probe.IsPublic)).Run(ctx)
+	wg.Wait()
 	slog.Info("worker stopped")
 	return nil
 }

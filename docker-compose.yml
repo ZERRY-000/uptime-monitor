@@ -71,6 +71,10 @@ services:
   # more workers: docker compose --profile app up -d --scale worker=3
   worker:
     <<: *app
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/uptime?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-} # secret: set it in .env next to this file
     command: ["/app/worker"]
     stop_grace_period: 10s # some Docker versions kill after 3; the worker needs up to 7 to finish its checks
 
