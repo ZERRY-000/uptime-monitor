@@ -74,11 +74,11 @@
 <main>
   <h1>Uptime Monitor: Architecture</h1>
   <p class="sub">Architecture Overview · updated 2026-12-24 · <a href="index.html">ภาษาไทย</a></p>
-  <p>Uptime Monitor checks websites and APIs on a schedule, keeps the results and alerts on Discord when one goes down. It is three Go programs, an <b>API</b>, a <b>Scheduler</b> and a <b>Worker</b>, with <b>PostgreSQL 17</b> for the data and <b>Redis 8</b> as the job queue.</p>
+  <p>Uptime Monitor checks websites and APIs on a schedule, keeps the results and alerts on Discord when one goes down. It is three Go programs, an <b>API</b>, a <b>Scheduler</b> and a <b>Worker</b>, and a <b>web app</b> in React, with <b>PostgreSQL 17</b> for the data and <b>Redis 8</b> as the job queue.</p>
 
   <div class="note warn">
     <strong>Status: skeleton</strong>
-    <p>All three programs start and connect to Postgres and Redis, and the API can log in and manage monitors, but nothing is checked yet. This page covers what exists and the v1 plan; planned parts are marked <b>planned</b>.</p>
+    <p>All three programs start and connect to Postgres and Redis, and the web app can log in, manage monitors and show their results through the API, but nothing is checked yet. This page covers what exists and the v1 plan; planned parts are marked <b>planned</b>.</p>
   </div>
 
   <nav class="toc" id="top">
@@ -107,9 +107,10 @@
     <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>Serves the web app: login, managing monitors, reading results</td><td>Single-user login, managing monitors, reading results, <code>/healthz</code>, <code>/readyz</code></td></tr>
     <tr><td class="nw"><b>Scheduler</b><br><code>cmd/scheduler</code></td><td>Every second, finds the monitors that are due and queues a job for each. It never probes a site itself</td><td>Connects to the DB and Redis, creates the stream, waits</td></tr>
     <tr><td class="nw"><b>Worker</b><br><code>cmd/worker</code></td><td>Takes jobs, probes the site, saves the result and alerts. Run as many as needed</td><td>Connects to the DB and Redis, creates the consumer group, waits</td></tr>
-    <tr><td class="nw"><b>Web app</b></td><td>Dashboard: status, uptime %, latency graph</td><td>Planned</td></tr>
+    <tr><td class="nw"><b>Web app</b><br><code>frontend/</code></td><td>Dashboard: status, uptime %, latency graph</td><td>Login, managing monitors, status, latency graph and incidents. Refreshes every 5 seconds while the tab is visible</td></tr>
   </table></div>
   <p>The three programs share one Go module and one Docker image; only the command differs. Shared code is in <code>backend/internal/</code>: <code>store</code> (Postgres and Redis connections), <code>queue</code> (stream and group names, <a href="../backend/queue/queue.en.html">docs</a>), <code>auth</code> (login), <code>monitor</code> (managing monitors and reading results) and <code>router</code> (the API's routes).</p>
+  <p>The web app is React + TypeScript, built with Vite. Its nginx serves the files and passes <code>/api/…</code> on to the API without the <code>/api</code>, so the browser sees one origin: the login cookie works and CORS is not needed. The Vite dev server does the same.</p>
 
   <h2 id="redis">What Redis does here <a class="top" href="#top">↑ Contents</a></h2>
   <p>Redis is a very fast in-memory data store. This project uses it as a <b>job queue</b>, through Redis Streams; permanent data stays in Postgres. Think of a restaurant kitchen: the scheduler pins up order tickets, each worker takes a different one, and a ticket is crossed off only when it is done.</p>
@@ -193,8 +194,9 @@
   <div class="table-wrap"><table>
     <tr><th>Command</th><th>What you get</th></tr>
     <tr><td><code>docker compose up -d</code></td><td>Postgres and Redis only, for running the Go programs natively</td></tr>
-    <tr><td><code>docker compose --profile app up -d --build</code></td><td>The whole system, migrations included</td></tr>
+    <tr><td><code>docker compose --profile app up -d --build</code></td><td>The whole system, migrations included. The web app is at <code>http://localhost:8081</code></td></tr>
     <tr><td><code>docker compose --profile app up -d --scale worker=3</code></td><td>Three workers</td></tr>
+    <tr><td><code>cd frontend &amp;&amp; npm install &amp;&amp; npm run dev</code></td><td>The web app with live reload at <code>http://localhost:5174</code>; it needs the API on port 1324</td></tr>
   </table></div>
   <div class="table-wrap"><table>
     <tr><th>Env</th><th>Default</th><th>Used for</th></tr>
@@ -208,15 +210,16 @@
   <p>The API doesn't start if a login value is missing or too weak. Docker Compose has dev values built in: log in with <code>dev@example.com</code> / <code>dev-password</code>. Change them with a <code>.env</code> file next to <code>docker-compose.yml</code>.</p>
   <p>The ports differ from WheresMyMoney's, so both can run at once.</p>
   <h3>CI (GitHub Actions)</h3>
-  <p>Runs on every pull request and every change to <code>main</code>, in two jobs: <b>Backend</b> (format, vet, tests with the race detector and a real Postgres) and <b>Stack</b> (starts the whole system, checks <code>/readyz</code>, really logs in and adds a monitor, then undoes and reapplies the migrations).</p>
+  <p>Runs on every pull request and every change to <code>main</code>, in three jobs: <b>Backend</b> (format, vet, tests with the race detector and a real Postgres), <b>Frontend</b> (lint, tests, build) and <b>Stack</b> (starts the whole system, checks <code>/readyz</code> and that the web app is served, really logs in and adds a monitor, then undoes and reapplies the migrations).</p>
 
   <h2 id="security">Security <a class="top" href="#top">↑ Contents</a></h2>
   <div class="two">
     <div class="card">
       <h3>Done</h3>
       <ul class="ok-list">
-        <li><b>Ports open on <code>127.0.0.1</code> only</b>: other machines on the network can't reach the DB, Redis or the API</li>
-        <li><b>Containers run as nonroot</b> on distroless, which has no shell</li>
+        <li><b>Ports open on <code>127.0.0.1</code> only</b>: other machines on the network can't reach the DB, Redis, the API or the web app</li>
+        <li><b>Containers run as nonroot</b>: the Go programs on distroless, which has no shell, and the web app on nginx-unprivileged</li>
+        <li><b>The web app sends a CSP</b>: the page may only load scripts from its own origin, and no other site can put it in a frame</li>
         <li><b>The API has timeouts</b>, so a slow client can't hold a connection open</li>
         <li><b>Login</b>: only a bcrypt hash of the password is kept; the JWT sits in an httpOnly, Secure, SameSite=Strict cookie</li>
         <li><b>Password guessing is limited</b>: 10 tries in 15 minutes, then a pause; counted in Redis</li>
@@ -256,6 +259,9 @@
     <div class="card"><h3>One login limit for everyone, not per IP</h3><dl>
       <dt>Why</dt><dd>There is one account to guess, and behind Docker everyone can look like the same IP</dd>
       <dt>Cost</dt><dd>Someone guessing can keep the owner from logging in for a while; an open session still works</dd></dl></div>
+    <div class="card"><h3>The dashboard asks every 5 seconds</h3><dl>
+      <dt>Why</dt><dd>Simple, and it recovers by itself when the API comes back. It stops while the tab is hidden</dd>
+      <dt>Cost</dt><dd>Up to 5 seconds late, and repeated questions when nothing changed. SSE replaces it in v2</dd></dl></div>
     <div class="card"><h3>UUID v7 made in Go</h3><dl>
       <dt>Why</dt><dd>Sorts by time, hard to guess, same as WheresMyMoney</dd>
       <dt>Cost</dt><dd>Bigger than an int (16 bytes)</dd></dl></div>
@@ -266,7 +272,7 @@
 
   <h2 id="next">Next steps <a class="top" href="#top">↑ Contents</a></h2>
   <ol>
-    <li><b>v1</b>: scheduler, worker, Discord alerts, dashboard, deleting results older than 30 days</li>
+    <li><b>v1</b>: scheduler, worker, Discord alerts, deleting results older than 30 days</li>
     <li><b>v2</b>: real-time status (SSE), public status page, Prometheus + Grafana</li>
     <li><b>v3</b>: Kubernetes on your machine (kind) with several replicas</li>
   </ol>

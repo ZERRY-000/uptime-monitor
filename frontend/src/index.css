@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Light and dark follow the system setting: Tailwind's dark: uses prefers-color-scheme. */
+:root {
+  color-scheme: light dark;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.47 0 0);
+  --border: oklch(0.9 0 0);
+  --input: oklch(0.7 0 0);
+  --ring: oklch(0.55 0 0);
+  --up: #15803d;
+  --down: #b91c1c;
+  --warn: #92400e;
+  --chart-latency: #257de0;
+  --chart-failed: #ec4647;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: #191919;
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.74 0 0);
+    --border: oklch(0.3 0 0);
+    --input: oklch(0.5 0 0);
+    --ring: oklch(0.65 0 0);
+    --up: #4ade80;
+    --down: #f87171;
+    --warn: #fbbf24;
+    --chart-latency: #338ced;
+    --chart-failed: #eb6263;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+  --color-chart-latency: var(--chart-latency);
+  --color-chart-failed: var(--chart-failed);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}

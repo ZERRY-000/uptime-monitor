@@ -41,6 +41,28 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+  frontend:
+    name: Frontend (React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+
   stack:
     name: Stack (migrations + all services)
     runs-on: ubuntu-latest
@@ -50,6 +72,16 @@ jobs:
         run: docker compose --profile app up -d --build
       - name: API reaches Postgres and Redis
         run: curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:1324/readyz
+      - name: Web app is served and reaches the API
+        run: |
+          web=http://localhost:8081
+          get() { curl -sS --fail --retry 10 --retry-delay 1 --retry-all-errors "$@"; }
+          get "$web/" | grep -q '<div id="root">'
+          get "$web/monitors/any" | grep -q '<div id="root">' # a page of the app, not a file
+          [ "$(get "$web/api/healthz")" = ok ]
+          # the login cookie works through the proxy
+          get -c webjar "$web/api/auth/login" --json '{"email":"dev@example.com","password":"dev-password"}'
+          get -b webjar "$web/api/auth/me"
       - name: Login and monitors work
         run: |
           api=http://localhost:1324
