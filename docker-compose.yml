@@ -72,6 +72,7 @@ services:
   worker:
     <<: *app
     command: ["/app/worker"]
+    stop_grace_period: 10s # some Docker versions kill after 3; the worker needs up to 7 to finish its checks
 
 volumes:
   pgdata:
