@@ -78,7 +78,7 @@
 
   <div class="note warn">
     <strong>สถานะตอนนี้: โครงเริ่มต้น</strong>
-    <p>ทั้ง 3 โปรแกรมเปิดขึ้นมาและต่อ Postgres กับ Redis ได้แล้ว แต่ยังไม่เช็กเว็บจริง หน้านี้เล่าทั้งของที่มีแล้วและแผน v1 ส่วนที่เป็นแผนจะเขียนกำกับว่า <b>แผน</b></p>
+    <p>ทั้ง 3 โปรแกรมเปิดขึ้นมาและต่อ Postgres กับ Redis ได้แล้ว และ API ล็อกอินได้แล้ว แต่ยังไม่เช็กเว็บจริง หน้านี้เล่าทั้งของที่มีแล้วและแผน v1 ส่วนที่เป็นแผนจะเขียนกำกับว่า <b>แผน</b></p>
   </div>
 
   <nav class="toc" id="top">
@@ -104,7 +104,7 @@
   </figure>
   <div class="table-wrap"><table>
     <tr><th>โปรแกรม</th><th>หน้าที่</th><th>ตอนนี้ทำอะไรได้</th></tr>
-    <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>รับ request จากหน้าเว็บ: login, จัดการ monitor, ดูผล</td><td>มีแค่ <code>/healthz</code> กับ <code>/readyz</code></td></tr>
+    <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>รับ request จากหน้าเว็บ: login, จัดการ monitor, ดูผล</td><td>login ผู้ใช้คนเดียว, <code>/healthz</code>, <code>/readyz</code></td></tr>
     <tr><td class="nw"><b>Scheduler</b><br><code>cmd/scheduler</code></td><td>ทุกวินาทีหา monitor ที่ถึงเวลา แล้วใส่งานเข้าคิว ไม่ได้ยิงเช็กเอง</td><td>ต่อ DB กับ Redis, สร้าง stream แล้วรอ</td></tr>
     <tr><td class="nw"><b>Worker</b><br><code>cmd/worker</code></td><td>หยิบงานจากคิว ยิงเช็ก บันทึกผล และแจ้งเตือน เปิดกี่ตัวก็ได้</td><td>ต่อ DB กับ Redis, สร้าง consumer group แล้วรอ</td></tr>
     <tr><td class="nw"><b>Web app</b></td><td>Dashboard: สถานะ, % uptime, กราฟ latency</td><td>แผน</td></tr>
@@ -169,8 +169,12 @@
     <tr><th>Endpoint</th><th>ทำอะไร</th><th>ตอบ</th></tr>
     <tr><td class="nw"><span class="m m-get">GET</span> <code>/healthz</code></td><td>process ยังตอบอยู่ไหม ไม่เช็ก DB</td><td><code>200 ok</code></td></tr>
     <tr><td class="nw"><span class="m m-get">GET</span> <code>/readyz</code></td><td>ต่อ Postgres กับ Redis ได้ไหม (รอไม่เกิน 2 วินาที)</td><td><code>200 ready</code> หรือ <code>503 not ready</code></td></tr>
+    <tr><td class="nw"><span class="m m-post">POST</span> <code>/auth/login</code></td><td>รับ JSON <code>email</code>, <code>password</code> แล้วตั้ง cookie <code>token</code> อายุ 24 ชั่วโมง</td><td><code>200</code>, <code>400</code> ข้อมูลไม่ครบ, <code>401</code> อีเมลหรือรหัสผิด, <code>429</code> ลองบ่อยเกิน</td></tr>
+    <tr><td class="nw"><span class="m m-post">POST</span> <code>/auth/logout</code></td><td>ลบ cookie ใน browser</td><td><code>204</code></td></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/auth/me</code></td><td>ตอนนี้ใครล็อกอินอยู่ <span class="lock">(ต้องล็อกอิน)</span></td><td><code>200</code> พร้อมอีเมล หรือ <code>401</code></td></tr>
   </table></div>
-  <p>แยกสองตัวไว้ให้ Kubernetes ใน v3: healthz ไม่ผ่าน = restart pod ส่วน readyz ไม่ผ่าน = หยุดส่ง traffic มาชั่วคราว · endpoint ของ login และ monitor เป็นแผน</p>
+  <p>แยกสองตัวไว้ให้ Kubernetes ใน v3: healthz ไม่ผ่าน = restart pod ส่วน readyz ไม่ผ่าน = หยุดส่ง traffic มาชั่วคราว</p>
+  <p>path อื่นทั้งหมดต้องล็อกอิน รวมถึง path ที่ไม่มีจริง (ตอบ <code>401</code>) · endpoint ของ monitor เป็นแผน และจะอยู่หลัง login เหมือนกัน</p>
 
   <h2 id="run">วิธีรันและ config <a class="top" href="#top">↑ สารบัญ</a></h2>
   <div class="table-wrap"><table>
@@ -184,10 +188,14 @@
     <tr><td><code>DATABASE_URL</code></td><td><code>…@localhost:5433/uptime</code></td><td>ต่อ Postgres</td></tr>
     <tr><td><code>REDIS_URL</code></td><td><code>redis://localhost:6380/0</code></td><td>ต่อ Redis</td></tr>
     <tr><td><code>PORT</code></td><td><code>1324</code></td><td>port ของ API</td></tr>
+    <tr><td><code>AUTH_EMAIL</code></td><td>ไม่มี ต้องตั้ง</td><td>อีเมลที่ใช้ล็อกอิน (เฉพาะ API)</td></tr>
+    <tr><td><code>AUTH_PASSWORD_HASH</code></td><td>ไม่มี ต้องตั้ง</td><td>bcrypt hash ของรหัสผ่าน สร้างด้วย <code>go run ./cmd/api hash-password</code> (เฉพาะ API)</td></tr>
+    <tr><td><code>JWT_SECRET</code></td><td>ไม่มี ต้องตั้ง</td><td>ใช้เซ็น JWT อย่างน้อย 32 ตัวอักษร (เฉพาะ API)</td></tr>
   </table></div>
+  <p>ถ้าค่า login ขาดหรืออ่อนเกินไป API จะไม่เริ่ม ส่วน Docker Compose มีค่า dev ให้แล้ว ล็อกอินด้วย <code>dev@example.com</code> / <code>dev-password</code> เปลี่ยนได้ด้วยไฟล์ <code>.env</code> ข้าง <code>docker-compose.yml</code></p>
   <p>port ไม่ซ้ำกับ WheresMyMoney จึงเปิดพร้อมกันได้</p>
   <h3>CI (GitHub Actions)</h3>
-  <p>รันทุก pull request และทุกครั้งที่ <code>main</code> เปลี่ยน มี 2 job: <b>Backend</b> (format, vet, test พร้อม race detector) และ <b>Stack</b> (เปิดทั้งระบบ เช็ก <code>/readyz</code> แล้วลองถอยและลง migration ใหม่)</p>
+  <p>รันทุก pull request และทุกครั้งที่ <code>main</code> เปลี่ยน มี 2 job: <b>Backend</b> (format, vet, test พร้อม race detector) และ <b>Stack</b> (เปิดทั้งระบบ เช็ก <code>/readyz</code> ลองล็อกอินจริง แล้วลองถอยและลง migration ใหม่)</p>
 
   <h2 id="security">Security <a class="top" href="#top">↑ สารบัญ</a></h2>
   <div class="two">
@@ -197,15 +205,17 @@
         <li><b>เปิด port เฉพาะ <code>127.0.0.1</code></b>: เครื่องอื่นในวงแลนต่อ DB, Redis และ API ไม่ได้</li>
         <li><b>Container รันแบบ nonroot</b> บน distroless ที่ไม่มี shell</li>
         <li><b>API มี timeout</b> กัน client ที่ส่งช้าๆ ค้าง connection ไว้</li>
-        <li><b>ไม่เก็บความลับใน git</b>: <code>.env</code> และ Terraform state อยู่ใน <code>.gitignore</code></li>
+        <li><b>Login</b>: เก็บแค่ bcrypt hash ของรหัสผ่าน, JWT อยู่ใน cookie แบบ httpOnly + Secure + SameSite=Strict</li>
+        <li><b>จำกัดการเดารหัส</b>: ครบ 10 ครั้งใน 15 นาทีแล้วพัก นับใน Redis</li>
+        <li><b>ไม่เก็บความลับจริงใน git</b>: <code>.env</code> และ Terraform state อยู่ใน <code>.gitignore</code></li>
       </ul>
     </div>
     <div class="card">
       <h3>ยังขาด</h3>
       <ul class="todo-list">
         <li><b>กัน SSRF</b>: ผู้ใช้ใส่ URL เองได้ worker จึงต้องไม่ยอมต่อ IP ภายใน เช็กตอนต่อจริงและหลัง redirect ด้วย ต้องเสร็จพร้อม worker</li>
-        <li><b>Login</b>: ต้องมีก่อนเพิ่ม endpoint ของ monitor</li>
-        <li><b>รหัสผ่าน Postgres เป็นค่า dev</b> และ Redis ไม่มีรหัสผ่าน ต้องเปลี่ยนก่อนรันนอกเครื่องตัวเอง</li>
+        <li><b>Logout ไม่ได้ยกเลิก JWT</b>: แค่ลบ cookie ถ้ามีคนได้ token ไปก่อน จะใช้ได้จนหมดอายุ (24 ชั่วโมง) หรือจนเปลี่ยน <code>JWT_SECRET</code></li>
+        <li><b>รหัสผ่าน Postgres และค่า login ใน Compose เป็นค่า dev</b> ที่ใครก็เห็นใน repo และ Redis ไม่มีรหัสผ่าน ต้องเปลี่ยนก่อนรันนอกเครื่องตัวเอง</li>
       </ul>
     </div>
   </div>
@@ -224,6 +234,12 @@
     <div class="card"><h3>ล้มเหลว 3 ครั้งติดถึงเปิด incident</h3><dl>
       <dt>ทำไม</dt><dd>เน็ตสะดุดครั้งเดียวไม่ควรปลุกใคร</dd>
       <dt>แลกกับ</dt><dd>ถ้าเช็กทุก 1 นาที จะรู้ช้าราว 2 ถึง 3 นาที</dd></dl></div>
+    <div class="card"><h3>ผู้ใช้คนเดียวจาก env ไม่มีตาราง users</h3><dl>
+      <dt>ทำไม</dt><dd>ใช้คนเดียว ไม่ต้องมีหน้าสมัครหรือลืมรหัส</dd>
+      <dt>แลกกับ</dt><dd>เปลี่ยนรหัสต้องแก้ env แล้วเปิด API ใหม่</dd></dl></div>
+    <div class="card"><h3>จำกัดการล็อกอินรวมทั้งระบบ ไม่แยกตาม IP</h3><dl>
+      <dt>ทำไม</dt><dd>มีบัญชีเดียวให้เดา และหลัง Docker ทุกคนอาจเห็นเป็น IP เดียวกัน</dd>
+      <dt>แลกกับ</dt><dd>คนที่มาเดารหัสทำให้เจ้าของล็อกอินไม่ได้ชั่วคราว แต่ที่ล็อกอินค้างไว้ยังใช้ได้</dd></dl></div>
     <div class="card"><h3>UUID v7 สร้างใน Go</h3><dl>
       <dt>ทำไม</dt><dd>เรียงตามเวลา เดายาก และเหมือน WheresMyMoney</dd>
       <dt>แลกกับ</dt><dd>ใหญ่กว่า int (16 byte)</dd></dl></div>
@@ -234,7 +250,7 @@
 
   <h2 id="next">Next steps <a class="top" href="#top">↑ สารบัญ</a></h2>
   <ol>
-    <li><b>v1</b>: login ผู้ใช้คนเดียว, จัดการ monitor, scheduler, worker, แจ้ง Discord, dashboard, ลบผลเก่ากว่า 30 วัน</li>
+    <li><b>v1</b>: จัดการ monitor, scheduler, worker, แจ้ง Discord, dashboard, ลบผลเก่ากว่า 30 วัน</li>
     <li><b>v2</b>: สถานะแบบ real-time (SSE), status page สาธารณะ, Prometheus + Grafana</li>
     <li><b>v3</b>: Kubernetes ในเครื่อง (kind) หลาย replica</li>
   </ol>

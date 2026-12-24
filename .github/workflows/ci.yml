@@ -41,6 +41,26 @@ jobs:
         run: docker compose --profile app up -d --build
       - name: API reaches Postgres and Redis
         run: curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:1324/readyz
+      - name: Login works
+        run: |
+          api=http://localhost:1324
+          # expect <status> <curl arguments>
+          expect() {
+            want=$1; shift
+            got=$(curl -sS -o /dev/null -w '%{http_code}' -b jar -c jar "$@")
+            echo "$got (want $want): $*"
+            [ "$got" = "$want" ]
+          }
+          login() { expect "$1" "$api/auth/login" --json "{\"email\":\"dev@example.com\",\"password\":\"$2\"}"; }
+          expect 401 "$api/auth/me"
+          login 401 wrong-password
+          login 200 dev-password
+          expect 200 "$api/auth/me"
+          expect 204 -X POST "$api/auth/logout"
+          expect 401 "$api/auth/me"
+          # the good login reset the count, so 10 more failures are allowed
+          for _ in $(seq 10); do login 401 wrong-password; done
+          login 429 dev-password
       - name: Scheduler and worker are up
         run: |
           for s in scheduler worker; do
