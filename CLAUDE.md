@@ -1,10 +1,11 @@
 # Uptime Monitor
-Learning project: queue + workers, then observability (v2) and Kubernetes (v3). Go (Echo v5, pgx v5, go-redis v9), Postgres 17, Redis 8. React frontend later.
+Learning project: queue + workers, then observability (v2) and Kubernetes (v3). Go (Echo v5, pgx v5, go-redis v9), Postgres 17, Redis 8. React 19 + TypeScript frontend (Vite, Tailwind v4, TanStack Query, Recharts).
 
 ## Layout
 - `backend/cmd/{api,scheduler,worker}`: one Go module, three binaries, one Docker image.
 - `backend/internal/store`: Postgres + Redis connections. `internal/queue`: stream and group names. `internal/auth`: single-user login; put private routes in the `private` group in `internal/router`.
 - `backend/migrations`: golang-migrate, `NNNNNN_name.up.sql` / `.down.sql`.
+- `frontend/src`: `api/` is the only place that calls the API, `pages/`, `features/`, `components/ui/`, pure logic with tests in `lib/`. The browser calls `/api/...`; Vite and `frontend/nginx.conf` strip the prefix (one origin, no CORS).
 - `docs/architecture/`: overview (`index.html` Thai + `index.en.html`). Planned parts are marked as planned: update both when they get built. After editing `diagrams/*.drawio` or `docs/er-diagram.drawio`, run `bash docs/architecture/export-diagrams.sh`.
 - `docs/backend/<package>/`: HTML docs per Go file, built from `docs/_src/` by the `html-docs` skill.
 
@@ -24,8 +25,9 @@ Later: v2 SSE, public status page, Prometheus + Grafana. v3 Kubernetes (kind).
 
 ## Commands
 - DB + Redis: `docker compose up -d` (ports 5433, 6380)
-- Whole stack: `docker compose --profile app up -d --build` (API on 1324)
-- Check: `cd backend && go vet ./... && go test ./...`
+- Whole stack: `docker compose --profile app up -d --build` (web on 8081, API on 1324)
+- Web dev server: `cd frontend && npm run dev` (5174, proxies to 1324)
+- Check: `cd backend && go vet ./... && go test ./...`; `cd frontend && npm run lint && npm test && npm run build`
 
 ## Keeping the owner up to date
 The owner follows the project through summaries, not by reading all the code.

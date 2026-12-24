@@ -74,11 +74,11 @@
 <main>
   <h1>Uptime Monitor: Architecture</h1>
   <p class="sub">ภาพรวมสถาปัตยกรรม (Architecture Overview) · อัปเดต 2026-12-24 · <a href="index.en.html">English</a></p>
-  <p>Uptime Monitor เช็กเว็บและ API ตามรอบเวลา เก็บผลไว้ดูย้อนหลัง และแจ้งเตือนทาง Discord เมื่อล่ม ระบบแบ่งเป็น 3 โปรแกรม Go: <b>API</b>, <b>Scheduler</b> และ <b>Worker</b> ใช้ <b>PostgreSQL 17</b> เก็บข้อมูล และ <b>Redis 8</b> เป็นคิวงาน</p>
+  <p>Uptime Monitor เช็กเว็บและ API ตามรอบเวลา เก็บผลไว้ดูย้อนหลัง และแจ้งเตือนทาง Discord เมื่อล่ม ระบบแบ่งเป็น 3 โปรแกรม Go: <b>API</b>, <b>Scheduler</b> และ <b>Worker</b> กับ <b>หน้าเว็บ</b>ที่เขียนด้วย React ใช้ <b>PostgreSQL 17</b> เก็บข้อมูล และ <b>Redis 8</b> เป็นคิวงาน</p>
 
   <div class="note warn">
     <strong>สถานะตอนนี้: โครงเริ่มต้น</strong>
-    <p>ทั้ง 3 โปรแกรมเปิดขึ้นมาและต่อ Postgres กับ Redis ได้แล้ว API ล็อกอินและจัดการ monitor ได้แล้ว แต่ยังไม่เช็กเว็บจริง หน้านี้เล่าทั้งของที่มีแล้วและแผน v1 ส่วนที่เป็นแผนจะเขียนกำกับว่า <b>แผน</b></p>
+    <p>ทั้ง 3 โปรแกรมเปิดขึ้นมาและต่อ Postgres กับ Redis ได้แล้ว หน้าเว็บล็อกอิน จัดการ monitor และดูผลผ่าน API ได้แล้ว แต่ยังไม่เช็กเว็บจริง หน้านี้เล่าทั้งของที่มีแล้วและแผน v1 ส่วนที่เป็นแผนจะเขียนกำกับว่า <b>แผน</b></p>
   </div>
 
   <nav class="toc" id="top">
@@ -107,9 +107,10 @@
     <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>รับ request จากหน้าเว็บ: login, จัดการ monitor, ดูผล</td><td>login ผู้ใช้คนเดียว, จัดการ monitor, อ่านผล, <code>/healthz</code>, <code>/readyz</code></td></tr>
     <tr><td class="nw"><b>Scheduler</b><br><code>cmd/scheduler</code></td><td>ทุกวินาทีหา monitor ที่ถึงเวลา แล้วใส่งานเข้าคิว ไม่ได้ยิงเช็กเอง</td><td>ต่อ DB กับ Redis, สร้าง stream แล้วรอ</td></tr>
     <tr><td class="nw"><b>Worker</b><br><code>cmd/worker</code></td><td>หยิบงานจากคิว ยิงเช็ก บันทึกผล และแจ้งเตือน เปิดกี่ตัวก็ได้</td><td>ต่อ DB กับ Redis, สร้าง consumer group แล้วรอ</td></tr>
-    <tr><td class="nw"><b>Web app</b></td><td>Dashboard: สถานะ, % uptime, กราฟ latency</td><td>แผน</td></tr>
+    <tr><td class="nw"><b>Web app</b><br><code>frontend/</code></td><td>Dashboard: สถานะ, % uptime, กราฟ latency</td><td>login, จัดการ monitor, สถานะ, กราฟ latency และประวัติ incident ดึงข้อมูลใหม่ทุก 5 วินาทีตอนที่เปิดแท็บอยู่</td></tr>
   </table></div>
   <p>ทั้ง 3 โปรแกรมอยู่ใน Go module เดียวและ Docker image เดียวกัน ต่างกันแค่คำสั่งที่รัน โค้ดที่ใช้ร่วมกันอยู่ใน <code>backend/internal/</code>: <code>store</code> (ต่อ Postgres กับ Redis), <code>queue</code> (ชื่อ stream กับ group, <a href="../backend/queue/queue.html">docs</a>), <code>auth</code> (login), <code>monitor</code> (จัดการ monitor และอ่านผล) และ <code>router</code> (route ของ API)</p>
+  <p>หน้าเว็บใช้ React + TypeScript และ build ด้วย Vite ตัว nginx ส่งไฟล์หน้าเว็บ และส่งต่อ <code>/api/…</code> ไปที่ API โดยตัด <code>/api</code> ออก browser จึงเห็นเป็น origin เดียว cookie ล็อกอินใช้ได้เลยและไม่ต้องตั้ง CORS ส่วน dev server ของ Vite ก็ทำแบบเดียวกัน</p>
 
   <h2 id="redis">Redis ทำอะไรในระบบนี้ <a class="top" href="#top">↑ สารบัญ</a></h2>
   <p>Redis เป็นที่เก็บข้อมูลใน memory ที่เร็วมาก ในโปรเจกต์นี้ใช้เป็น <b>คิวงาน</b> ผ่าน Redis Streams ส่วนข้อมูลถาวรอยู่ใน Postgres นึกภาพครัวร้านอาหาร: scheduler เสียบใบออเดอร์ worker แต่ละคนดึงไปทำคนละใบ ทำเสร็จแล้วค่อยขีดทิ้ง</p>
@@ -193,8 +194,9 @@
   <div class="table-wrap"><table>
     <tr><th>คำสั่ง</th><th>ได้อะไร</th></tr>
     <tr><td><code>docker compose up -d</code></td><td>แค่ Postgres กับ Redis ไว้รัน Go เองในเครื่อง</td></tr>
-    <tr><td><code>docker compose --profile app up -d --build</code></td><td>ทั้งระบบ รวม migration</td></tr>
+    <tr><td><code>docker compose --profile app up -d --build</code></td><td>ทั้งระบบ รวม migration หน้าเว็บอยู่ที่ <code>http://localhost:8081</code></td></tr>
     <tr><td><code>docker compose --profile app up -d --scale worker=3</code></td><td>เปิด worker 3 ตัว</td></tr>
+    <tr><td><code>cd frontend &amp;&amp; npm install &amp;&amp; npm run dev</code></td><td>หน้าเว็บแบบแก้แล้วเห็นผลทันที ที่ <code>http://localhost:5174</code> ต้องมี API ที่ port 1324</td></tr>
   </table></div>
   <div class="table-wrap"><table>
     <tr><th>Env</th><th>ค่าเริ่มต้น</th><th>ใช้ทำอะไร</th></tr>
@@ -208,15 +210,16 @@
   <p>ถ้าค่า login ขาดหรืออ่อนเกินไป API จะไม่เริ่ม ส่วน Docker Compose มีค่า dev ให้แล้ว ล็อกอินด้วย <code>dev@example.com</code> / <code>dev-password</code> เปลี่ยนได้ด้วยไฟล์ <code>.env</code> ข้าง <code>docker-compose.yml</code></p>
   <p>port ไม่ซ้ำกับ WheresMyMoney จึงเปิดพร้อมกันได้</p>
   <h3>CI (GitHub Actions)</h3>
-  <p>รันทุก pull request และทุกครั้งที่ <code>main</code> เปลี่ยน มี 2 job: <b>Backend</b> (format, vet, test พร้อม race detector และ Postgres จริง) และ <b>Stack</b> (เปิดทั้งระบบ เช็ก <code>/readyz</code> ลองล็อกอินและเพิ่ม monitor จริง แล้วลองถอยและลง migration ใหม่)</p>
+  <p>รันทุก pull request และทุกครั้งที่ <code>main</code> เปลี่ยน มี 3 job: <b>Backend</b> (format, vet, test พร้อม race detector และ Postgres จริง), <b>Frontend</b> (lint, test, build) และ <b>Stack</b> (เปิดทั้งระบบ เช็ก <code>/readyz</code> และเช็กว่าเปิดหน้าเว็บได้ ลองล็อกอินและเพิ่ม monitor จริง แล้วลองถอยและลง migration ใหม่)</p>
 
   <h2 id="security">Security <a class="top" href="#top">↑ สารบัญ</a></h2>
   <div class="two">
     <div class="card">
       <h3>มีแล้ว</h3>
       <ul class="ok-list">
-        <li><b>เปิด port เฉพาะ <code>127.0.0.1</code></b>: เครื่องอื่นในวงแลนต่อ DB, Redis และ API ไม่ได้</li>
-        <li><b>Container รันแบบ nonroot</b> บน distroless ที่ไม่มี shell</li>
+        <li><b>เปิด port เฉพาะ <code>127.0.0.1</code></b>: เครื่องอื่นในวงแลนต่อ DB, Redis, API และหน้าเว็บไม่ได้</li>
+        <li><b>Container รันแบบ nonroot</b>: โปรแกรม Go อยู่บน distroless ที่ไม่มี shell ส่วนหน้าเว็บใช้ nginx-unprivileged</li>
+        <li><b>หน้าเว็บมี CSP</b>: โหลด script ได้จาก origin ตัวเองเท่านั้น และเว็บอื่นเอาไปใส่ใน frame ไม่ได้</li>
         <li><b>API มี timeout</b> กัน client ที่ส่งช้าๆ ค้าง connection ไว้</li>
         <li><b>Login</b>: เก็บแค่ bcrypt hash ของรหัสผ่าน, JWT อยู่ใน cookie แบบ httpOnly + Secure + SameSite=Strict</li>
         <li><b>จำกัดการเดารหัส</b>: ครบ 10 ครั้งใน 15 นาทีแล้วพัก นับใน Redis</li>
@@ -256,6 +259,9 @@
     <div class="card"><h3>จำกัดการล็อกอินรวมทั้งระบบ ไม่แยกตาม IP</h3><dl>
       <dt>ทำไม</dt><dd>มีบัญชีเดียวให้เดา และหลัง Docker ทุกคนอาจเห็นเป็น IP เดียวกัน</dd>
       <dt>แลกกับ</dt><dd>คนที่มาเดารหัสทำให้เจ้าของล็อกอินไม่ได้ชั่วคราว แต่ที่ล็อกอินค้างไว้ยังใช้ได้</dd></dl></div>
+    <div class="card"><h3>Dashboard ถามใหม่ทุก 5 วินาที</h3><dl>
+      <dt>ทำไม</dt><dd>ง่าย และกลับมาเองเมื่อ API กลับมา ตอนซ่อนแท็บจะหยุดถาม</dd>
+      <dt>แลกกับ</dt><dd>ช้าได้ถึง 5 วินาที และถามซ้ำแม้ไม่มีอะไรเปลี่ยน v2 จะใช้ SSE แทน</dd></dl></div>
     <div class="card"><h3>UUID v7 สร้างใน Go</h3><dl>
       <dt>ทำไม</dt><dd>เรียงตามเวลา เดายาก และเหมือน WheresMyMoney</dd>
       <dt>แลกกับ</dt><dd>ใหญ่กว่า int (16 byte)</dd></dl></div>
@@ -266,7 +272,7 @@
 
   <h2 id="next">Next steps <a class="top" href="#top">↑ สารบัญ</a></h2>
   <ol>
-    <li><b>v1</b>: scheduler, worker, แจ้ง Discord, dashboard, ลบผลเก่ากว่า 30 วัน</li>
+    <li><b>v1</b>: scheduler, worker, แจ้ง Discord, ลบผลเก่ากว่า 30 วัน</li>
     <li><b>v2</b>: สถานะแบบ real-time (SSE), status page สาธารณะ, Prometheus + Grafana</li>
     <li><b>v3</b>: Kubernetes ในเครื่อง (kind) หลาย replica</li>
   </ol>

@@ -72,6 +72,17 @@ services:
     ports:
       - "127.0.0.1:1324:1324"
 
+  # The web app at http://localhost:8081. nginx also proxies /api to the api service.
+  web:
+    profiles: ["app"]
+    build: ./frontend
+    image: uptime-monitor-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      - api
+
   scheduler:
     <<: *app
     command: ["/app/scheduler"]
