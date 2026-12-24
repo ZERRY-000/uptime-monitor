@@ -18,6 +18,7 @@ import (
 
 	"uptime-monitor/config"
 	"uptime-monitor/internal/auth"
+	"uptime-monitor/internal/monitor"
 	"uptime-monitor/internal/router"
 	"uptime-monitor/internal/store"
 )
@@ -67,7 +68,9 @@ func run() error {
 			return nil
 		},
 	}
-	return sc.Start(ctx, router.New(st, auth.New(authCfg, auth.NewRedisLimiter(st.Redis))))
+	login := auth.New(authCfg, auth.NewRedisLimiter(st.Redis))
+	monitors := monitor.NewHandler(monitor.NewService(monitor.NewRepository(st.DB)))
+	return sc.Start(ctx, router.New(st, login, monitors))
 }
 
 // hashPassword reads a password from in and prints the line for .env. The password is typed,

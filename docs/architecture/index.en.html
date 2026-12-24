@@ -78,7 +78,7 @@
 
   <div class="note warn">
     <strong>Status: skeleton</strong>
-    <p>All three programs start and connect to Postgres and Redis, and the API has a login, but nothing is checked yet. This page covers what exists and the v1 plan; planned parts are marked <b>planned</b>.</p>
+    <p>All three programs start and connect to Postgres and Redis, and the API can log in and manage monitors, but nothing is checked yet. This page covers what exists and the v1 plan; planned parts are marked <b>planned</b>.</p>
   </div>
 
   <nav class="toc" id="top">
@@ -104,12 +104,12 @@
   </figure>
   <div class="table-wrap"><table>
     <tr><th>Program</th><th>Job</th><th>What it does today</th></tr>
-    <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>Serves the web app: login, managing monitors, reading results</td><td>Single-user login, <code>/healthz</code>, <code>/readyz</code></td></tr>
+    <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>Serves the web app: login, managing monitors, reading results</td><td>Single-user login, managing monitors, reading results, <code>/healthz</code>, <code>/readyz</code></td></tr>
     <tr><td class="nw"><b>Scheduler</b><br><code>cmd/scheduler</code></td><td>Every second, finds the monitors that are due and queues a job for each. It never probes a site itself</td><td>Connects to the DB and Redis, creates the stream, waits</td></tr>
     <tr><td class="nw"><b>Worker</b><br><code>cmd/worker</code></td><td>Takes jobs, probes the site, saves the result and alerts. Run as many as needed</td><td>Connects to the DB and Redis, creates the consumer group, waits</td></tr>
     <tr><td class="nw"><b>Web app</b></td><td>Dashboard: status, uptime %, latency graph</td><td>Planned</td></tr>
   </table></div>
-  <p>The three programs share one Go module and one Docker image; only the command differs. Shared code is in <code>backend/internal/</code>: <code>store</code> (Postgres and Redis connections), <code>queue</code> (stream and group names, <a href="../backend/queue/queue.en.html">docs</a>) and <code>router</code> (the API's routes).</p>
+  <p>The three programs share one Go module and one Docker image; only the command differs. Shared code is in <code>backend/internal/</code>: <code>store</code> (Postgres and Redis connections), <code>queue</code> (stream and group names, <a href="../backend/queue/queue.en.html">docs</a>), <code>auth</code> (login), <code>monitor</code> (managing monitors and reading results) and <code>router</code> (the API's routes).</p>
 
   <h2 id="redis">What Redis does here <a class="top" href="#top">↑ Contents</a></h2>
   <p>Redis is a very fast in-memory data store. This project uses it as a <b>job queue</b>, through Redis Streams; permanent data stays in Postgres. Think of a restaurant kitchen: the scheduler pins up order tickets, each worker takes a different one, and a ticket is crossed off only when it is done.</p>
@@ -174,7 +174,20 @@
     <tr><td class="nw"><span class="m m-get">GET</span> <code>/auth/me</code></td><td>Who is logged in <span class="lock">(needs login)</span></td><td><code>200</code> with the email, or <code>401</code></td></tr>
   </table></div>
   <p>They are separate for Kubernetes in v3: a failing healthz restarts the pod, a failing readyz only stops traffic to it for a while.</p>
-  <p>Every other path needs a login, even one that doesn't exist (<code>401</code>). The monitor endpoints are planned and will sit behind the login too.</p>
+  <p>Every other path needs a login, even one that doesn't exist (<code>401</code>).</p>
+  <h3>Monitors (all need a login)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Endpoint</th><th>What it does</th><th>Answers</th></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/monitors</code></td><td>Every monitor with its state, uptime % for 24 hours and 30 days, latest latency and last check time</td><td><code>200</code></td></tr>
+    <tr><td class="nw"><span class="m m-post">POST</span> <code>/monitors</code></td><td>Adds one. <code>name</code> and <code>url</code> are required, the rest have defaults</td><td><code>201</code>, <code>400</code></td></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/monitors/:id</code></td><td>One monitor, same shape as in the list</td><td><code>200</code></td></tr>
+    <tr><td class="nw"><span class="m m-put">PUT</span> <code>/monitors/:id</code></td><td>Changes the settings; every field is required</td><td><code>200</code>, <code>400</code></td></tr>
+    <tr><td class="nw"><span class="m m-delete">DELETE</span> <code>/monitors/:id</code></td><td>Soft delete</td><td><code>204</code></td></tr>
+    <tr><td class="nw"><span class="m m-post">POST</span> <code>/monitors/:id/pause</code></td><td>Stops checking for now; <code>/resume</code> starts again</td><td><code>200</code></td></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/monitors/:id/checks?hours=24</code></td><td>Latency graph data for the last 1 to 720 hours, grouped into about 360 points at most</td><td><code>200</code>, <code>400</code></td></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/monitors/:id/incidents</code></td><td>The 100 latest incidents, newest first</td><td><code>200</code></td></tr>
+  </table></div>
+  <p>A missing or deleted monitor answers <code>404</code>. The states are <code>up</code>, <code>down</code> (an incident is open), <code>paused</code> and <code>no_data</code> (never checked). Resuming, or changing the URL or interval, makes the monitor due right away.</p>
 
   <h2 id="run">Running and config <a class="top" href="#top">↑ Contents</a></h2>
   <div class="table-wrap"><table>
@@ -195,7 +208,7 @@
   <p>The API doesn't start if a login value is missing or too weak. Docker Compose has dev values built in: log in with <code>dev@example.com</code> / <code>dev-password</code>. Change them with a <code>.env</code> file next to <code>docker-compose.yml</code>.</p>
   <p>The ports differ from WheresMyMoney's, so both can run at once.</p>
   <h3>CI (GitHub Actions)</h3>
-  <p>Runs on every pull request and every change to <code>main</code>, in two jobs: <b>Backend</b> (format, vet, tests with the race detector) and <b>Stack</b> (starts the whole system, checks <code>/readyz</code>, really logs in, then undoes and reapplies the migrations).</p>
+  <p>Runs on every pull request and every change to <code>main</code>, in two jobs: <b>Backend</b> (format, vet, tests with the race detector and a real Postgres) and <b>Stack</b> (starts the whole system, checks <code>/readyz</code>, really logs in and adds a monitor, then undoes and reapplies the migrations).</p>
 
   <h2 id="security">Security <a class="top" href="#top">↑ Contents</a></h2>
   <div class="two">
@@ -237,6 +250,9 @@
     <div class="card"><h3>One user from env, no users table</h3><dl>
       <dt>Why</dt><dd>Only one person uses it, so no register or forgot-password page</dd>
       <dt>Cost</dt><dd>Changing the password means editing env and restarting the API</dd></dl></div>
+    <div class="card"><h3>Uptime % is worked out on every read</h3><dl>
+      <dt>Why</dt><dd>No summary table that can disagree with the results. With 9 monitors checked every minute for 30 days it takes about 0.1 s</dd>
+      <dt>Cost</dt><dd>It gets slow with dozens of monitors; that is the time to add a daily summary table</dd></dl></div>
     <div class="card"><h3>One login limit for everyone, not per IP</h3><dl>
       <dt>Why</dt><dd>There is one account to guess, and behind Docker everyone can look like the same IP</dd>
       <dt>Cost</dt><dd>Someone guessing can keep the owner from logging in for a while; an open session still works</dd></dl></div>
@@ -250,7 +266,7 @@
 
   <h2 id="next">Next steps <a class="top" href="#top">↑ Contents</a></h2>
   <ol>
-    <li><b>v1</b>: managing monitors, scheduler, worker, Discord alerts, dashboard, deleting results older than 30 days</li>
+    <li><b>v1</b>: scheduler, worker, Discord alerts, dashboard, deleting results older than 30 days</li>
     <li><b>v2</b>: real-time status (SSE), public status page, Prometheus + Grafana</li>
     <li><b>v3</b>: Kubernetes on your machine (kind) with several replicas</li>
   </ol>

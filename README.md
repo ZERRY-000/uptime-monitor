@@ -2,7 +2,7 @@
 
 Checks websites and APIs on a schedule, records the results and alerts on Discord when one goes down.
 
-**Status:** skeleton. The services start and connect, and the API has a single-user login; scheduling, checks, alerts and the web app come next.
+**Status:** skeleton. The services start and connect, and the API has a single-user login and manages monitors; scheduling, checks, alerts and the web app come next.
 
 - `api`: HTTP API (Go, Echo)
 - `scheduler`: queues a job on Redis Streams for each monitor that is due
@@ -31,6 +31,10 @@ cd backend && go run ./cmd/api
 ```sh
 cd backend && go vet ./... && go test ./...
 ```
+
+The tests of the SQL are skipped unless `TEST_DATABASE_URL` points at a Postgres, such as the one from
+`docker compose up -d` (`postgres://postgres:postgres@localhost:5433/uptime?sslmode=disable`).
+They use a schema of their own and leave the data alone.
 
 ## Docs
 
