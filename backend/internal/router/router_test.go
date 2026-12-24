@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"uptime-monitor/internal/auth"
+	"uptime-monitor/internal/monitor"
 )
 
 type fakePinger struct{ err error }
@@ -28,7 +29,7 @@ func TestHealthRoutes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			New(fakePinger{tc.err}, &auth.Auth{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			New(fakePinger{tc.err}, &auth.Auth{}, monitor.NewHandler(nil)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if rec.Code != tc.want {
 				t.Errorf("GET %s = %d, want %d", tc.path, rec.Code, tc.want)
 			}
@@ -37,9 +38,9 @@ func TestHealthRoutes(t *testing.T) {
 }
 
 func TestPrivateRoutesNeedLogin(t *testing.T) {
-	for _, path := range []string{"/auth/me", "/no-such-page"} {
+	for _, path := range []string{"/auth/me", "/monitors", "/no-such-page"} {
 		rec := httptest.NewRecorder()
-		New(fakePinger{}, &auth.Auth{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		New(fakePinger{}, &auth.Auth{}, monitor.NewHandler(nil)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("GET %s without a login = %d, want 401", path, rec.Code)
 		}

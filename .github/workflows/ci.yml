@@ -19,6 +19,15 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      db: # for the tests of the SQL
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -41,7 +50,7 @@ jobs:
         run: docker compose --profile app up -d --build
       - name: API reaches Postgres and Redis
         run: curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:1324/readyz
-      - name: Login works
+      - name: Login and monitors work
         run: |
           api=http://localhost:1324
           # expect <status> <curl arguments>
@@ -56,7 +65,10 @@ jobs:
           login 401 wrong-password
           login 200 dev-password
           expect 200 "$api/auth/me"
+          expect 201 "$api/monitors" --json '{"name":"Example","url":"https://example.com"}'
+          expect 200 "$api/monitors"
           expect 204 -X POST "$api/auth/logout"
+          expect 401 "$api/monitors"
           expect 401 "$api/auth/me"
           # the good login reset the count, so 10 more failures are allowed
           for _ in $(seq 10); do login 401 wrong-password; done
