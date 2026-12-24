@@ -3,14 +3,17 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"uptime-monitor/config"
+	"uptime-monitor/internal/probe"
 	"uptime-monitor/internal/queue"
 	"uptime-monitor/internal/store"
+	"uptime-monitor/internal/worker"
 )
 
 func main() {
@@ -38,9 +41,15 @@ func run() error {
 	if err := queue.EnsureGroup(ctx, st.Redis); err != nil {
 		return err
 	}
-	slog.Info("worker ready", "stream", queue.Stream, "group", queue.Group)
+	host, err := os.Hostname()
+	if err != nil {
+		return err
+	}
+	// every container has its own hostname; the pid tells apart workers on the same machine
+	name := fmt.Sprintf("%s-%d", host, os.Getpid())
+	slog.Info("worker ready", "stream", queue.Stream, "group", queue.Group, "name", name)
 
-	// TODO: XREADGROUP, probe the URL (blocking private IPs, also after redirects), save, XACK
-	<-ctx.Done()
+	worker.New(st.DB, queue.NewConsumer(st.Redis, name), probe.New(probe.IsPublic)).Run(ctx)
+	slog.Info("worker stopped")
 	return nil
 }
