@@ -2,7 +2,7 @@
 
 Checks websites and APIs on a schedule, records the results and alerts on Discord when one goes down.
 
-**Status:** skeleton. The services start and connect; scheduling, checks, alerts and the web app come next.
+**Status:** skeleton. The services start and connect, and the API has a single-user login; scheduling, checks, alerts and the web app come next.
 
 - `api`: HTTP API (Go, Echo)
 - `scheduler`: queues a job on Redis Streams for each monitor that is due
@@ -16,7 +16,10 @@ docker compose --profile app up -d --build
 curl http://localhost:1324/readyz
 ```
 
-Postgres and Redis only, with the API running natively:
+The dev login is `dev@example.com` / `dev-password`. To use your own, put the three login values from
+[backend/.env.example](backend/.env.example) in a `.env` next to `docker-compose.yml`.
+
+Postgres and Redis only, with the API running natively (first copy `backend/.env.example` to `backend/.env` and fill in the login values):
 
 ```sh
 docker compose up -d

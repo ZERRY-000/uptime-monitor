@@ -3,7 +3,7 @@ Learning project: queue + workers, then observability (v2) and Kubernetes (v3). 
 
 ## Layout
 - `backend/cmd/{api,scheduler,worker}`: one Go module, three binaries, one Docker image.
-- `backend/internal/store`: Postgres + Redis connections. `internal/queue`: stream and group names.
+- `backend/internal/store`: Postgres + Redis connections. `internal/queue`: stream and group names. `internal/auth`: single-user login; put private routes in the `private` group in `internal/router`.
 - `backend/migrations`: golang-migrate, `NNNNNN_name.up.sql` / `.down.sql`.
 - `docs/architecture/`: overview (`index.html` Thai + `index.en.html`). Planned parts are marked as planned: update both when they get built. After editing `diagrams/*.drawio` or `docs/er-diagram.drawio`, run `bash docs/architecture/export-diagrams.sh`.
 - `docs/backend/<package>/`: HTML docs per Go file, built from `docs/_src/` by the `html-docs` skill.

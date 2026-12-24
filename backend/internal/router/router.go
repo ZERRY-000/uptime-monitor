@@ -9,15 +9,18 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
+
+	"uptime-monitor/internal/auth"
 )
 
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-func New(deps Pinger) *echo.Echo {
+func New(deps Pinger, a *auth.Auth) *echo.Echo {
 	e := echo.New()
 	e.Use(middleware.Recover())
+	e.Use(middleware.BodyLimit(64 << 10)) // bytes; requests here are small JSON
 
 	// liveness: the process answers
 	e.GET("/healthz", func(c *echo.Context) error { return c.String(http.StatusOK, "ok") })
@@ -32,5 +35,13 @@ func New(deps Pinger) *echo.Echo {
 		}
 		return c.String(http.StatusOK, "ready")
 	})
+
+	e.POST("/auth/login", a.LoginHandler)
+	e.POST("/auth/logout", a.LogoutHandler)
+
+	// Everything below needs a login; the monitor endpoints go here. The group also catches
+	// unknown paths, so without a login those answer 401 too.
+	private := e.Group("", a.Require)
+	private.GET("/auth/me", a.MeHandler)
 	return e
 }

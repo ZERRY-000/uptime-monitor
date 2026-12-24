@@ -78,7 +78,7 @@
 
   <div class="note warn">
     <strong>Status: skeleton</strong>
-    <p>All three programs start and connect to Postgres and Redis, but nothing is checked yet. This page covers what exists and the v1 plan; planned parts are marked <b>planned</b>.</p>
+    <p>All three programs start and connect to Postgres and Redis, and the API has a login, but nothing is checked yet. This page covers what exists and the v1 plan; planned parts are marked <b>planned</b>.</p>
   </div>
 
   <nav class="toc" id="top">
@@ -104,7 +104,7 @@
   </figure>
   <div class="table-wrap"><table>
     <tr><th>Program</th><th>Job</th><th>What it does today</th></tr>
-    <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>Serves the web app: login, managing monitors, reading results</td><td>Only <code>/healthz</code> and <code>/readyz</code></td></tr>
+    <tr><td class="nw"><b>API</b><br><code>cmd/api</code></td><td>Serves the web app: login, managing monitors, reading results</td><td>Single-user login, <code>/healthz</code>, <code>/readyz</code></td></tr>
     <tr><td class="nw"><b>Scheduler</b><br><code>cmd/scheduler</code></td><td>Every second, finds the monitors that are due and queues a job for each. It never probes a site itself</td><td>Connects to the DB and Redis, creates the stream, waits</td></tr>
     <tr><td class="nw"><b>Worker</b><br><code>cmd/worker</code></td><td>Takes jobs, probes the site, saves the result and alerts. Run as many as needed</td><td>Connects to the DB and Redis, creates the consumer group, waits</td></tr>
     <tr><td class="nw"><b>Web app</b></td><td>Dashboard: status, uptime %, latency graph</td><td>Planned</td></tr>
@@ -169,8 +169,12 @@
     <tr><th>Endpoint</th><th>What it does</th><th>Answers</th></tr>
     <tr><td class="nw"><span class="m m-get">GET</span> <code>/healthz</code></td><td>Is the process answering? Does not touch the DB</td><td><code>200 ok</code></td></tr>
     <tr><td class="nw"><span class="m m-get">GET</span> <code>/readyz</code></td><td>Do Postgres and Redis answer? Waits 2 seconds at most</td><td><code>200 ready</code> or <code>503 not ready</code></td></tr>
+    <tr><td class="nw"><span class="m m-post">POST</span> <code>/auth/login</code></td><td>Takes JSON <code>email</code> and <code>password</code>, sets the <code>token</code> cookie for 24 hours</td><td><code>200</code>, <code>400</code> something missing, <code>401</code> wrong email or password, <code>429</code> too many tries</td></tr>
+    <tr><td class="nw"><span class="m m-post">POST</span> <code>/auth/logout</code></td><td>Deletes the browser's cookie</td><td><code>204</code></td></tr>
+    <tr><td class="nw"><span class="m m-get">GET</span> <code>/auth/me</code></td><td>Who is logged in <span class="lock">(needs login)</span></td><td><code>200</code> with the email, or <code>401</code></td></tr>
   </table></div>
-  <p>They are separate for Kubernetes in v3: a failing healthz restarts the pod, a failing readyz only stops traffic to it for a while. The login and monitor endpoints are planned.</p>
+  <p>They are separate for Kubernetes in v3: a failing healthz restarts the pod, a failing readyz only stops traffic to it for a while.</p>
+  <p>Every other path needs a login, even one that doesn't exist (<code>401</code>). The monitor endpoints are planned and will sit behind the login too.</p>
 
   <h2 id="run">Running and config <a class="top" href="#top">↑ Contents</a></h2>
   <div class="table-wrap"><table>
@@ -184,10 +188,14 @@
     <tr><td><code>DATABASE_URL</code></td><td><code>…@localhost:5433/uptime</code></td><td>Postgres</td></tr>
     <tr><td><code>REDIS_URL</code></td><td><code>redis://localhost:6380/0</code></td><td>Redis</td></tr>
     <tr><td><code>PORT</code></td><td><code>1324</code></td><td>The API's port</td></tr>
+    <tr><td><code>AUTH_EMAIL</code></td><td>None, required</td><td>The login email (API only)</td></tr>
+    <tr><td><code>AUTH_PASSWORD_HASH</code></td><td>None, required</td><td>bcrypt hash of the password, made with <code>go run ./cmd/api hash-password</code> (API only)</td></tr>
+    <tr><td><code>JWT_SECRET</code></td><td>None, required</td><td>Signs the JWT; at least 32 characters (API only)</td></tr>
   </table></div>
+  <p>The API doesn't start if a login value is missing or too weak. Docker Compose has dev values built in: log in with <code>dev@example.com</code> / <code>dev-password</code>. Change them with a <code>.env</code> file next to <code>docker-compose.yml</code>.</p>
   <p>The ports differ from WheresMyMoney's, so both can run at once.</p>
   <h3>CI (GitHub Actions)</h3>
-  <p>Runs on every pull request and every change to <code>main</code>, in two jobs: <b>Backend</b> (format, vet, tests with the race detector) and <b>Stack</b> (starts the whole system, checks <code>/readyz</code>, then undoes and reapplies the migrations).</p>
+  <p>Runs on every pull request and every change to <code>main</code>, in two jobs: <b>Backend</b> (format, vet, tests with the race detector) and <b>Stack</b> (starts the whole system, checks <code>/readyz</code>, really logs in, then undoes and reapplies the migrations).</p>
 
   <h2 id="security">Security <a class="top" href="#top">↑ Contents</a></h2>
   <div class="two">
@@ -197,15 +205,17 @@
         <li><b>Ports open on <code>127.0.0.1</code> only</b>: other machines on the network can't reach the DB, Redis or the API</li>
         <li><b>Containers run as nonroot</b> on distroless, which has no shell</li>
         <li><b>The API has timeouts</b>, so a slow client can't hold a connection open</li>
-        <li><b>No secrets in git</b>: <code>.env</code> and Terraform state are in <code>.gitignore</code></li>
+        <li><b>Login</b>: only a bcrypt hash of the password is kept; the JWT sits in an httpOnly, Secure, SameSite=Strict cookie</li>
+        <li><b>Password guessing is limited</b>: 10 tries in 15 minutes, then a pause; counted in Redis</li>
+        <li><b>No real secrets in git</b>: <code>.env</code> and Terraform state are in <code>.gitignore</code></li>
       </ul>
     </div>
     <div class="card">
       <h3>Missing</h3>
       <ul class="todo-list">
         <li><b>SSRF protection</b>: users choose the URLs, so the worker must refuse private IPs when it connects, also after a redirect. It has to ship with the worker</li>
-        <li><b>Login</b>: needed before any monitor endpoint</li>
-        <li><b>Postgres uses a dev password</b> and Redis has none. Change both before running anywhere but your own machine</li>
+        <li><b>Logout doesn't cancel the JWT</b>: it only deletes the cookie. A copied token works until it expires (24 hours) or <code>JWT_SECRET</code> changes</li>
+        <li><b>The Postgres password and the login in Compose are dev values</b> anyone can read in the repo, and Redis has no password. Change all of them before running anywhere but your own machine</li>
       </ul>
     </div>
   </div>
@@ -224,6 +234,12 @@
     <div class="card"><h3>Three failures in a row open an incident</h3><dl>
       <dt>Why</dt><dd>One network blip shouldn't wake anyone</dd>
       <dt>Cost</dt><dd>With a check every minute, you hear about it 2 to 3 minutes late</dd></dl></div>
+    <div class="card"><h3>One user from env, no users table</h3><dl>
+      <dt>Why</dt><dd>Only one person uses it, so no register or forgot-password page</dd>
+      <dt>Cost</dt><dd>Changing the password means editing env and restarting the API</dd></dl></div>
+    <div class="card"><h3>One login limit for everyone, not per IP</h3><dl>
+      <dt>Why</dt><dd>There is one account to guess, and behind Docker everyone can look like the same IP</dd>
+      <dt>Cost</dt><dd>Someone guessing can keep the owner from logging in for a while; an open session still works</dd></dl></div>
     <div class="card"><h3>UUID v7 made in Go</h3><dl>
       <dt>Why</dt><dd>Sorts by time, hard to guess, same as WheresMyMoney</dd>
       <dt>Cost</dt><dd>Bigger than an int (16 bytes)</dd></dl></div>
@@ -234,7 +250,7 @@
 
   <h2 id="next">Next steps <a class="top" href="#top">↑ Contents</a></h2>
   <ol>
-    <li><b>v1</b>: single-user login, managing monitors, scheduler, worker, Discord alerts, dashboard, deleting results older than 30 days</li>
+    <li><b>v1</b>: managing monitors, scheduler, worker, Discord alerts, dashboard, deleting results older than 30 days</li>
     <li><b>v2</b>: real-time status (SSE), public status page, Prometheus + Grafana</li>
     <li><b>v3</b>: Kubernetes on your machine (kind) with several replicas</li>
   </ol>

@@ -8,10 +8,9 @@ x-app: &app
   build: ./backend
   image: uptime-monitor-app
   restart: unless-stopped
-  environment:
+  environment: &app-env
     DATABASE_URL: postgres://postgres:postgres@db:5432/uptime?sslmode=disable
     REDIS_URL: redis://redis:6379/0
-    PORT: "1324"
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -60,6 +59,15 @@ services:
 
   api:
     <<: *app
+    environment:
+      <<: *app-env
+      PORT: "1324"
+      # Dev login: dev@example.com / dev-password. These defaults are public (the repo is), so
+      # they are only for your own machine. Set your own in .env next to this file; how to make
+      # them is in backend/.env.example.
+      AUTH_EMAIL: ${AUTH_EMAIL:-dev@example.com}
+      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-$$2a$$12$$c4i/EJV9LGT.X.C0J8gm5uQcKHkJHsG4T.emuwEsGUeSJtZu96Ay6}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-that-is-public-in-git}
     command: ["/app/api"]
     ports:
       - "127.0.0.1:1324:1324"
