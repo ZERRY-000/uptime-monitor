@@ -30,6 +30,7 @@ Later: v2 SSE, public status page, Prometheus + Grafana. v3 Kubernetes (kind).
 ## Keeping the owner up to date
 The owner follows the project through summaries, not by reading all the code.
 - One small PR per piece of work. The PR description says, in plain words: what it does, why this way, how to try it.
-- With every PR, update `_private-docs/progress.md` (Thai, git-ignored, so only in the main checkout, never in a worktree): the status lists at the top, and an entry for the PR using the template in that file. Newest first.
+- With every PR, write `_private-docs/pr/NNN-short-name.md` from `_template.md` there, and update `_private-docs/progress.md`: the status lists and the PR table, newest first. In Thai. The folder is git-ignored, so it exists only in the main checkout, never in a worktree.
+- At the start of a session, mark PRs merged since then as merged in both files.
 - "How to try it" must be steps you ran yourself, with the result to expect.
 - Point out the few lines worth reading when the PR brings in something new (queue, locking, concurrency).
