@@ -26,3 +26,10 @@ Later: v2 SSE, public status page, Prometheus + Grafana. v3 Kubernetes (kind).
 - DB + Redis: `docker compose up -d` (ports 5433, 6380)
 - Whole stack: `docker compose --profile app up -d --build` (API on 1324)
 - Check: `cd backend && go vet ./... && go test ./...`
+
+## Keeping the owner up to date
+The owner follows the project through summaries, not by reading all the code.
+- One small PR per piece of work. The PR description says, in plain words: what it does, why this way, how to try it.
+- With every PR, update `_private-docs/progress.md` (Thai, git-ignored, so only in the main checkout, never in a worktree): the status lists at the top, and an entry for the PR using the template in that file. Newest first.
+- "How to try it" must be steps you ran yourself, with the result to expect.
+- Point out the few lines worth reading when the PR brings in something new (queue, locking, concurrency).
